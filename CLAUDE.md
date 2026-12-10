@@ -36,6 +36,10 @@ dotnet format LeoHR.Server/LeoHR.Server.csproj --verify-no-changes --severity wa
 dotnet ef migrations add <Name> --project LeoHR.Server                               # EF is design-time via LeoHrDbContextFactory
 ```
 
+`.editorconfig` requires LF. On Windows with `core.autocrlf=true`, `dotnet format --verify-no-changes` reports
+ENDOFLINE/WHITESPACE errors on every CRLF file you did not change. That is a checkout artefact; CI on Linux passes.
+Check only that the files you changed have no errors.
+
 Migrations are applied automatically on startup (`db.Database.MigrateAsync()` in `Program.cs`), which also
 seeds reference data via `LeoHrSeeder`. `<TreatWarningsAsErrors>`-style analysis is on
 (`CodeAnalysisTreatWarningsAsErrors`, `EnforceCodeStyleInBuild`) — a warning fails the build.
@@ -52,7 +56,10 @@ npm test                          # Angular @angular/build:unit-test runner — 
 
 A husky `pre-commit` hook runs `lint-staged` (prettier + `eslint --fix` on staged files).
 
-There is no backend test project. There are no frontend tests yet.
+Backend integration tests live in `LeoHR.Server.IntegrationTests/` (xUnit + Testcontainers Postgres, so Docker
+must be running; fake auth in `Infrastructure/TestAuthHandler.cs`). Run with
+`dotnet test LeoHR.Server.IntegrationTests`. Playwright e2e tests are in `e2e/` (target the deployed Test env).
+There are no frontend unit tests yet. Write tests only when the ticket asks for them.
 
 ## Big-picture architecture
 
@@ -80,9 +87,21 @@ migration — see `LeoHR.Server/README.md`.
 ### Auth
 
 OIDC against Leobit IdentityServer (`test.identity.leobit.co` / `identity.leobit.co`). Client uses
-`angular-oauth2-oidc`; server uses JwtBearer (`AddLeoHRAuthentication`). Two authorization policies:
-`Policies.Default` (the default policy) and `Policies.Manage`. Controllers are `[Authorize]`; manage-only
-actions add `[Authorize(Policy = nameof(Policies.Manage))]`.
+`angular-oauth2-oidc`; server uses JwtBearer (`AddLeoHRAuthentication`). Policies live in
+`Shared/Extensions/Authentication/Policies.cs` and are registered in `Program.cs`. Access comes from two token
+claims, `LeoHRManage` and `LeoHROnboarding`, each with level Read (1), Write (2) or ReadWrite (3):
+
+| Policy | Who passes | Ticket wording |
+|---|---|---|
+| `Default` (default + fallback) | any signed-in user | — |
+| `ManageRead` / `Manage` / `ManageAdmin` | `LeoHRManage` any / Write+ / ReadWrite | HR (read) / HR / HR admin |
+| `OnboardingTasks` | `LeoHROnboarding` any, or a task assignee | task assignees |
+| `OnboardingWrite` | `LeoHROnboarding` Write+ | "onboarding HR" |
+| `OnboardingAdmin` | `LeoHROnboarding` ReadWrite | "onboarding admin" |
+| `Integrations` | client token with scope `leohr.integrations` | other apps |
+
+Put the common policy on the controller and a stricter one on the action
+(`[Authorize(Policy = nameof(Policies.OnboardingAdmin))]`); both must pass.
 
 ### Backend — Vertical Slice Architecture
 
@@ -90,9 +109,10 @@ One folder per feature under `Features/`, one service per feature (methods, not 
 controllers, DTO validation via `DataAnnotations`. Slices never reference each other — see rule 3 below
 and `LeoHR.Server/README.md`.
 
-> The server README's section 11 ("throw domain-meaningful exceptions") is outdated. The codebase uses the
-> **FluentResults** Results pattern (rule 6 below): services return `Result`/`Result<T>`, controllers call
-> `.ToActionResult()` from `Shared/Extensions/ResultExtensions.cs`.
+Errors use the **FluentResults** Results pattern (rule 6 below): services return `Result`/`Result<T>` with
+errors from `Shared/Results/Errors/` (`NotFoundError` → 404, `BusinessRuleError`, `DuplicateResourceError`),
+controllers call `.ToActionResult()` from `Shared/Extensions/ResultExtensions.cs`. The code samples in the
+server README are simplified; follow the existing controllers and services when they differ.
 
 ### Frontend structure
 
@@ -154,5 +174,6 @@ LeoHR.Server/
 7. **Audited entities inherit `BaseAuditableEntity`**; never set its fields by hand.
 8. **Comments:** one line for a non-obvious *why*. Never describe UI behaviour.
 9. **HR-editable seed data** goes in raw SQL in a migration's `Up()`, not `HasData` (a later seed change overwrites HR's edits). `HasData` is only for read-only lists.
-10. **API dates are UTC `DateTime`:** every date in a response is a `DateTime` in UTC (ISO 8601 with `Z`); the client converts it to local time for display. Don't return `DateOnly`.
-11. **List endpoints are paged:** take a filter model derived from `BaseFilterModel` (`PageNumber`, `PageSize`) `[FromQuery]` and return `PagedResult<T>` (`Shared/Models/Filter/`). Never return a bare `List<T>`.
+10. **API dates match what they mean:** a moment in time (`CreatedAt`, `UpdatedAt`, …) is a UTC `DateTime` (ISO 8601 with `Z`); the client converts it to local time. A calendar day (start date, accomplished-on, planned date) is a `DateOnly` (`"2026-11-19"`), the way the entity stores it. Never turn a calendar day into a timestamp: it can show up as the day before.
+11. **Page only lists that keep growing** (promotions, employees): take a filter model derived from `BaseFilterModel` (`PageNumber`, `PageSize`) `[FromQuery]` and return `PagedResult<T>` (`Shared/Models/Filter/`). A list that stays small (e.g. the flows of one type, a few dozen at most) returns a plain `List<T>` array.
+12. **When a ticket and the repo disagree, the ticket wins.** Do what the ticket says, then fix the doc or rule it contradicts in the same change, so the next session doesn't hit the same conflict.
