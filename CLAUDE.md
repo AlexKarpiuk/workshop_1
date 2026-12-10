@@ -116,7 +116,7 @@ and `LeoHR.Server/README.md`. Errors use the **FluentResults** Results pattern (
 `dotnet publish` runs the Angular build itself (via the `.esproj` project reference) and emits the SPA into
 `wwwroot/`, so a single ASP.NET process serves both the SPA and `/api`, reverse-proxied by Nginx on EC2.
 CI fails the build on `dotnet format --verify-no-changes`. The `integration-test` job runs on every MR, `develop` and
-`master` (no `retry:`); the Production deploy needs it, the Test deploy on `develop` doesn't — the MR is the gate.
+`master`; the Production deploy waits for it.
 
 ### Personal data
 
@@ -124,6 +124,12 @@ LeoHR holds employee records, promotions, activities and onboarding data — per
 Never put names or emails in logs or error messages (log ids instead). Treat new logging, exports and
 endpoints as sensitive, and flag any change that widens which roles can see employee data.
 Known gap: `SmtpHttpClient` logs recipient emails when a send fails.
+
+### Team notes (`memory/`)
+
+Dated notes on decisions and gotchas, one topic each (Employee API cache, manager lookup, flow warnings, "today"
+in filters, English app emails, EF Core upgrades, CI tests). Read the one for the area you touch; keep a note
+up to date when you change that behaviour, and delete it once it no longer holds.
 
 ---
 
@@ -162,7 +168,4 @@ LeoHR.Server/
 8. **Comments:** one line for a non-obvious *why*. Never describe UI behaviour.
 9. **HR-editable seed data** goes in raw SQL in a migration's `Up()`, not `HasData` (a later seed change overwrites HR's edits). `HasData` is only for read-only lists.
 10. **API dates are UTC `DateTime`:** every date in a response is a `DateTime` in UTC (ISO 8601 with `Z`); the client converts it to local time for display. Don't return `DateOnly`.
-11. **"Today" comes from the browser:** a server filter or count relative to today (Overdue, Due today) takes the
-    client's local date as `today=yyyy-MM-dd` and falls back to the UTC date only when it's missing — otherwise
-    around midnight Kyiv time the counts disagree with the status the browser shows (e.g. `OnboardingTaskFilterModel.Today`).
-12. **List endpoints are paged:** take a filter model derived from `BaseFilterModel` (`PageNumber`, `PageSize`) `[FromQuery]` and return `PagedResult<T>` (`Shared/Models/Filter/`). Never return a bare `List<T>`.
+11. **List endpoints are paged:** take a filter model derived from `BaseFilterModel` (`PageNumber`, `PageSize`) `[FromQuery]` and return `PagedResult<T>` (`Shared/Models/Filter/`). Never return a bare `List<T>`.

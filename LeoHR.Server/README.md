@@ -375,62 +375,13 @@ Supported `eventType` values (also visible in the OpenAPI document):
 
 - `{employeeName}` comes from the Employee API, not from the caller. Every parameter value is HTML-encoded.
 - `strengths` and `improvementAreas` are lists, one item per line (`\n`); LeoHR renders each as a `<ul>`. An empty level shows as `-`.
-- Recipients are resolved by Employee API id (see "Employee API" below). When the HR manager of an
+- Recipients are resolved by Employee API id, active employees only. When the HR manager of an
   `EnglishLevelChanged` employee can't be resolved, the email goes to the employee without CC and a warning is logged.
 - The generic `employee_event` email (parameters `{employeeName}`, `{eventType}`, `{eventDescription}`) fails with `400`
   when the employee's HR manager can't be resolved, because no To recipient is left.
 
-The English app (`leo-english-blazor`) has no email code: it calls this endpoint once, after its own save, with no
-retry — if LeoHR is down, that email is lost. It sends plain text and LeoHR builds all the HTML. A new English email
-is a new `EmployeeEventType` and template in LeoHR, not code in the English app. Release LeoHR before the English
-app when an event changes, or its calls fail with 400 (IPR-4091). If an email never arrived, search the LeoHR log
-for the employee id and the event type.
-
 All templates live in `email_templates` and HR can edit them. To add an event type, add a value to `EmployeeEventType` and
 a row to the table above; it uses the generic `employee_event` email unless `NotificationsService` gives it its own.
-
----
-
-## Employee API (`Shared/Employees/`)
-
-Employee data comes from the Employee API through `IEmployeeApiClient`; slices use `IEmployeeLookup` on top of it.
-
-- `GetAllAsync` returns the whole list, and every other call reads from it. When the `EmployeeDataCache` feature flag
-  is on (Production; off in Development and Test), the list is cached in `IMemoryCache` for
-  `EmployeeApi:CacheExpirationMinutes` (60), refreshed in the background by `EmployeeCacheRefresher` every half
-  lifetime, and kept as a stale copy for 12 hours. If a fetch fails, the stale copy is served with a warning; with no
-  copy the exception goes to the caller. With the flag off, the list is fetched once per request. Either way, calling
-  it several times in one request is cheap — don't pass an already fetched list through services to save a call.
-- `IEmployeeApiClient.GetByIdAsync` returns `null` when the API fails and there is no cached list.
-- `IEmployeeLookup` returns **active** employees only (`GetByIdAsync`, `GetByIdsAsync`, …), except
-  `GetNamesByIdsAsync` and `GetActiveFlagsByIdAsync`, which include leavers for history screens.
-- **Managers are found by id, never by name** (IPR-4126). The Employee API returns `managerId` / `hrManagerId`
-  (`EmployeeJson` → `ApiEmployee` → `EmployeeRef`) and leaves them empty when the manager's name is ambiguous.
-  `EmailService` resolves the HR manager and project manager with `IEmployeeLookup.GetByIdAsync`, so a missing id or a
-  manager who has left drops that recipient with the warning `Email {TemplateId} for employee {EmployeeId} is sent
-  without {Role}`; if no To recipient is left, the send fails with 400. Names are kept only for display, filters and
-  the promotion's `HrManager` snapshot. Known gap: a renamed manager is missed while the HR spreadsheet keeps the old name.
-
----
-
-## Onboarding flow warnings
-
-Everything that says "this flow needs attention" uses `FlowWarnings.Build(flow, isCompleted, context)` with the
-context from `OnboardingFlowData.LoadWarningContext()`: the flows list and detail (`warnings` on `OnboardingFlowDto`),
-the Flows page banner and row icons (client side, from those `warnings`), and the Settings count through
-`IOnboardingFlowWarnings.CountFlowsWithWarningsAsync`. Don't count warnings with a separate query — the Settings count
-once did, skipped a warning kind, and disagreed with the banner (IPR-4047, IPR-4077). If the employee directory
-can't be read, flows are shown without warnings.
-
----
-
-## Upgrading .NET
-
-Upgrade `Npgsql.EntityFrameworkCore.PostgreSQL`, `EFCore.NamingConventions` and `Microsoft.EntityFrameworkCore.Tools`
-to the matching major in the same change, and keep Tools on the EF Core version. A C# version ahead of EF Core breaks
-queries at run time with no build warning: C# 14 binds `array.Contains(x)` to `MemoryExtensions.Contains(ReadOnlySpan<T>, T)`,
-which EF Core 9 can't translate (500s on Test until IPR-4093 moved to EF Core 10). On EF Core 10, arrays in
-`Contains` are fine; don't bring back the array-to-list workaround.
 
 ---
 
