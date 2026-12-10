@@ -74,16 +74,27 @@ that promotion's `LevelStartDate` and on or before its reference date
 promotion precisely so a later promotion advancing the "level start" can't retroactively drop
 activities out of an earlier one.
 
-### Carry-over clones
+### Carry-over clones and adopted activities
 
-When a promotion closes successfully with more approved points than required, the surplus is carried
-onto the next promotion as **cloned** `EmployeeActivity` rows with `CarriedFromPromotionId` set.
-These are per-promotion accounting artefacts, not activities the employee owns:
+`EmployeeActivity.CarriedFromPromotionId` is set by two writers in `PromotionActivitiesService`, with different meanings:
 
-- They are excluded everywhere an employee's own activities are listed or edited — the filter is
-  `CarriedFromPromotionId == null` (see `EmployeeActivitiesService`).
-- Deleting a promotion deletes its clones, so the `ON DELETE SET NULL` foreign key can't strip
-  `CarriedFromPromotionId` and turn them back into standalone activities.
+- **Carry-over clone** (`AddCarryOverAsync`). When a promotion closes successfully with more approved points than
+  required, the surplus is copied onto the next promotion as new rows, always `Approved`. These are per-promotion
+  accounting artefacts, not activities the employee owns.
+- **Adopted activity** (`AdoptOrphanedAsync`, on promotion creation). An employee's `SelfReported` activity from a
+  finished promotion moves to the new one, and the flag is set to the old promotion id so the promotion page shows it
+  as carried (`PromotionMapper` maps `IsCarriedOver` from the flag). Activities adopted with no previous promotion
+  don't get the flag.
+
+What follows:
+
+- Reads that filter `CarriedFromPromotionId == null` (the employee's own list in `EmployeeActivitiesService`,
+  `EmployeeActivityData`) hide adopted activities as well as clones.
+- A flagged row that is `SelfReported` is adopted, never a clone; a flagged `Approved` row may be either, since an
+  adopted activity can be approved later. Don't block write paths on the flag alone: `RevertApprovalAsync` does, so
+  an adopted activity approved later can't be reverted.
+- Soft-deleting a leaver's promotion deletes all its activities (`DeleteAllForPromotionsAsync`), clones and adopted
+  ones alike, so the `ON DELETE SET NULL` foreign key can't turn clones back into standalone activities.
 
 ## Prerequisites
 

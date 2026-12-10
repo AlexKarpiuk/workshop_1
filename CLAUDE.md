@@ -34,6 +34,7 @@ TimeTracking (`src/proxy.conf.js`). Run alone (no backend env vars) it proxies `
 dotnet build LeoHR.Server/LeoHR.Server.csproj
 dotnet format LeoHR.Server/LeoHR.Server.csproj --verify-no-changes --severity warn   # CI enforces this
 dotnet ef migrations add <Name> --project LeoHR.Server                               # EF is design-time via LeoHrDbContextFactory
+dotnet test LeoHR.Server.IntegrationTests                                            # starts its own Postgres via Testcontainers (needs Docker)
 ```
 
 Migrations are applied automatically on startup (`db.Database.MigrateAsync()` in `Program.cs`), which also
@@ -52,7 +53,9 @@ npm test                          # Angular @angular/build:unit-test runner — 
 
 A husky `pre-commit` hook runs `lint-staged` (prettier + `eslint --fix` on staged files).
 
-There is no backend test project. There are no frontend tests yet.
+Backend integration tests live in `LeoHR.Server.IntegrationTests` (`LeoHrApiFactory`, a fake Employee API and a
+recording SMTP client). When `LEOHR_TEST_CONNECTION_STRING` is set they use that database instead of a container —
+CI does this, because its runners can't run Docker. There are no frontend unit tests; Playwright E2E tests are in `e2e/`.
 
 ## Big-picture architecture
 
@@ -88,11 +91,7 @@ actions add `[Authorize(Policy = nameof(Policies.Manage))]`.
 
 One folder per feature under `Features/`, one service per feature (methods, not handler classes), thin
 controllers, DTO validation via `DataAnnotations`. Slices never reference each other — see rule 3 below
-and `LeoHR.Server/README.md`.
-
-> The server README's section 11 ("throw domain-meaningful exceptions") is outdated. The codebase uses the
-> **FluentResults** Results pattern (rule 6 below): services return `Result`/`Result<T>`, controllers call
-> `.ToActionResult()` from `Shared/Extensions/ResultExtensions.cs`.
+and `LeoHR.Server/README.md`. Errors use the **FluentResults** Results pattern (rule 6; server README section 11).
 
 ### Frontend structure
 
@@ -116,7 +115,15 @@ and `LeoHR.Server/README.md`.
 `develop` → build + deploy to Test (automatic). `master` → build + deploy to Production (manual gate).
 `dotnet publish` runs the Angular build itself (via the `.esproj` project reference) and emits the SPA into
 `wwwroot/`, so a single ASP.NET process serves both the SPA and `/api`, reverse-proxied by Nginx on EC2.
-CI fails the build on `dotnet format --verify-no-changes`.
+CI fails the build on `dotnet format --verify-no-changes`. The `integration-test` job runs on every MR, `develop` and
+`master` (no `retry:`); the Production deploy needs it, the Test deploy on `develop` doesn't — the MR is the gate.
+
+### Personal data
+
+LeoHR holds employee records, promotions, activities and onboarding data — personal data under GDPR.
+Never put names or emails in logs or error messages (log ids instead). Treat new logging, exports and
+endpoints as sensitive, and flag any change that widens which roles can see employee data.
+Known gap: `SmtpHttpClient` logs recipient emails when a send fails.
 
 ---
 
@@ -155,4 +162,7 @@ LeoHR.Server/
 8. **Comments:** one line for a non-obvious *why*. Never describe UI behaviour.
 9. **HR-editable seed data** goes in raw SQL in a migration's `Up()`, not `HasData` (a later seed change overwrites HR's edits). `HasData` is only for read-only lists.
 10. **API dates are UTC `DateTime`:** every date in a response is a `DateTime` in UTC (ISO 8601 with `Z`); the client converts it to local time for display. Don't return `DateOnly`.
-11. **List endpoints are paged:** take a filter model derived from `BaseFilterModel` (`PageNumber`, `PageSize`) `[FromQuery]` and return `PagedResult<T>` (`Shared/Models/Filter/`). Never return a bare `List<T>`.
+11. **"Today" comes from the browser:** a server filter or count relative to today (Overdue, Due today) takes the
+    client's local date as `today=yyyy-MM-dd` and falls back to the UTC date only when it's missing — otherwise
+    around midnight Kyiv time the counts disagree with the status the browser shows (e.g. `OnboardingTaskFilterModel.Today`).
+12. **List endpoints are paged:** take a filter model derived from `BaseFilterModel` (`PageNumber`, `PageSize`) `[FromQuery]` and return `PagedResult<T>` (`Shared/Models/Filter/`). Never return a bare `List<T>`.
