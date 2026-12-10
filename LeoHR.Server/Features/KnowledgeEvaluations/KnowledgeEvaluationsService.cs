@@ -38,6 +38,24 @@ public class KnowledgeEvaluationsService(
         return Result.Ok(await ToDtos(rows));
     }
 
+    public async Task<Result<List<OverdueKnowledgeEvaluationDto>>> GetOverdue(DateOnly today)
+    {
+        var overdue = await db.KnowledgeEvaluations
+            .AsNoTracking()
+            .Where(e => e.Status == KnowledgeEvaluationStatus.Planned
+                && e.EvaluationDate != null
+                && e.EvaluationDate < today)
+            .OrderBy(e => e.EvaluationDate)
+            .ThenBy(e => e.Id)
+            .Select(e => new { e.Id, e.Promotion.EmployeeId, EvaluationDate = e.EvaluationDate!.Value })
+            .ToListAsync();
+        Dictionary<string, string> names = await employeeLookup.GetNamesByIdsAsync(
+            overdue.Select(e => e.EmployeeId).Distinct());
+
+        return Result.Ok<List<OverdueKnowledgeEvaluationDto>>([.. overdue.Select(e => new OverdueKnowledgeEvaluationDto(
+            e.Id, names.GetValueOrDefault(e.EmployeeId, string.Empty), e.EvaluationDate))]);
+    }
+
     public async Task<Result<KnowledgeEvaluationDto?>> GetLatestForPromotion(int promotionId, ClaimsPrincipal user)
     {
         PromotionKeInfo? info = await promotions.GetInfoAsync(promotionId);

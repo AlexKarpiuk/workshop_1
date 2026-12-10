@@ -29,9 +29,10 @@ new enum value needs no migration.
 
 `appsettings.{Environment}.json` is committed; `secrets.{Environment}.json` is gitignored and holds
 the TimeTracking connection string (see "Set up secrets" below). Environments are **Test** (local dev
-and the test server) and **Production**. Auth is OIDC against Leobit IdentityServer, with two
-policies: `Policies.Default` and `Policies.Manage` (manage-only controller actions add
-`[Authorize(Policy = nameof(Policies.Manage))]`).
+and the test server) and **Production**. Auth is OIDC against Leobit IdentityServer. Authorization
+policies (`Default`, `ManageRead`/`Manage`/`ManageAdmin`, `OnboardingTasks`/`OnboardingWrite`/`OnboardingAdmin`,
+`Integrations`) are defined in `LeoHR.Server/Shared/Extensions/Authentication/Policies.cs`; see the Auth section
+of `CLAUDE.md` for who passes each one.
 
 ## Domain model
 

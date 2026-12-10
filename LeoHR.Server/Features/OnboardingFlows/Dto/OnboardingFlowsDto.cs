@@ -48,6 +48,8 @@ public enum FlowWarningKind
 
 public record FlowWarningDto(FlowWarningKind Kind, List<string> RoleNames);
 
+public record StartingSoonFlowDto(int Id, string FullName, DateOnly StartDate, string? ResponsiblePersonName);
+
 public record ChangeResponsibleRequest(
     [Required][MaxLength(100)] string ResponsiblePersonId,
     bool ReassignNotStartedTasks

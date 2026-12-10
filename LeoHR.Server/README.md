@@ -428,9 +428,9 @@ If/when validation becomes too complex for attributes, we'll consider FluentVali
 
 ## 11. Error handling
 
-- Throw domain-meaningful exceptions (`NotFoundException`, `FeatureDisabledException`, etc.).
-- A global exception middleware (in `Shared/`) translates them to proper HTTP responses.
-- Services return plain result types or `bool` for found/not-found flags — controllers decide the HTTP shape.
+- Services return FluentResults `Result` / `Result<T>`; don't throw for expected failures.
+- Fail with the errors in `Shared/Results/Errors/` (`NotFoundError` → 404, `BusinessRuleError`, `DuplicateResourceError`).
+- Controllers return `result.ToActionResult()` (`Shared/Extensions/ResultExtensions.cs`), which picks the HTTP status.
 
 ---
 
