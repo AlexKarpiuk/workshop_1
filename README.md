@@ -86,15 +86,8 @@ activities out of an earlier one.
   as carried (`PromotionMapper` maps `IsCarriedOver` from the flag). Activities adopted with no previous promotion
   don't get the flag.
 
-What follows:
-
-- Reads that filter `CarriedFromPromotionId == null` (the employee's own list in `EmployeeActivitiesService`,
-  `EmployeeActivityData`) hide adopted activities as well as clones.
-- A flagged row that is `SelfReported` is adopted, never a clone; a flagged `Approved` row may be either, since an
-  adopted activity can be approved later. Don't block write paths on the flag alone: `RevertApprovalAsync` does, so
-  an adopted activity approved later can't be reverted.
-- Soft-deleting a leaver's promotion deletes all its activities (`DeleteAllForPromotionsAsync`), clones and adopted
-  ones alike, so the `ON DELETE SET NULL` foreign key can't turn clones back into standalone activities.
+Soft-deleting a leaver's promotion deletes all its activities (`DeleteAllForPromotionsAsync`), clones and adopted
+ones alike, so the `ON DELETE SET NULL` foreign key can't turn clones back into standalone activities.
 
 ## Prerequisites
 

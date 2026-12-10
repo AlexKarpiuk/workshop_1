@@ -127,8 +127,8 @@ Known gap: `SmtpHttpClient` logs recipient emails when a send fails.
 
 ### Team notes (`memory/`)
 
-Dated notes on decisions and gotchas, one topic each (Employee API cache, manager lookup, flow warnings, "today"
-in filters, English app emails, EF Core upgrades, CI tests). Read the one for the area you touch; keep a note
+Dated notes on decisions and gotchas, one topic each (carried-over activities, Employee API cache, manager lookup,
+flow warnings, "today" in filters, English app emails, EF Core upgrades, CI tests). Read the one for the area you touch; keep a note
 up to date when you change that behaviour, and delete it once it no longer holds.
 
 ---
